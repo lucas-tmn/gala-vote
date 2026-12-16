@@ -94,7 +94,8 @@
         return '<option value="' + m + '"' + (m === minutes ? ' selected' : '') + '>' + m + ' phút</option>'; }).join('') + '</select>' +
         '<button class="btn-primary" data-a="open"' + (busy ? ' disabled' : '') + '>▶ Mở bình chọn</button>';
     } else if (key === 'open') {
-      h = '<button class="btn-primary" data-a="close"' + (busy ? ' disabled' : '') + '>⏹ Đóng bình chọn</button>';
+      h = '<button class="btn-primary" data-a="close"' + (busy ? ' disabled' : '') + '>⏹ Đóng bình chọn</button>' +
+        '<button class="btn-ghost" data-a="reset"' + (busy ? ' disabled' : '') + '>🗑 Vote mới</button>';
     } else if (key === 'closed' || key === 'podium') {
       var rv = st.revealed || 0;
       if (rv < 3) h += '<button class="btn-primary" data-a="reveal"' + (busy ? ' disabled' : '') + '>🏆 Công bố ' + ['Bronze', 'Silver', 'Gold'][rv] + '</button>';
@@ -105,7 +106,8 @@
             esc(o[i].name) + ' ↔ ' + esc(o[i + 1].name) + '</button>';
         });
       }
-      h += '<button class="btn-ghost" data-a="reopen"' + (busy ? ' disabled' : '') + '>↺ Mở lại</button>';
+      h += '<button class="btn-ghost" data-a="reopen"' + (busy ? ' disabled' : '') + '>↺ Mở lại (giữ phiếu cũ)</button>' +
+        '<button class="btn-ghost" data-a="reset"' + (busy ? ' disabled' : '') + '>🗑 Vote mới (xóa hết phiếu)</button>';
     }
     h += '<button class="btn-ghost" data-a="full">⛶</button><a href="admin.html" target="_blank">Admin</a>';
     ctl.innerHTML = h;
@@ -122,9 +124,11 @@
     }
     if (a === 'close' && !confirm('Đóng bình chọn ngay bây giờ?')) return;
     if (a === 'reopen' && !confirm('Mở lại bình chọn? Phần công bố giải sẽ bị ẩn.')) return;
+    if (a === 'reset' && !confirm('Bắt đầu vote mới? Toàn bộ phiếu sẽ bị xóa và QR đổi sang mã mới. Không thể hoàn tác.')) return;
     busy = true; lastCtl = ''; render();
     try {
-      if (a === 'open') st = await API.adminOpen(pin, minutes);
+      if (a === 'reset') { swaps = []; res = null; st = await API.adminReset(pin); }
+      else if (a === 'open') st = await API.adminOpen(pin, minutes);
       else if (a === 'reopen') { swaps = []; st = await API.adminOpen(pin, minutes); }
       else if (a === 'close') { st = await API.adminClose(pin); res = await API.adminResults(pin); }
       else if (a === 'reveal') { res = await API.adminResults(pin); st = await API.adminSetReveal(pin, (st.revealed || 0) + 1); }
