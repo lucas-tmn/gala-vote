@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gala Vote · Admin</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="admin">
+<div class="a-wrap" id="app" hidden>
+  <div class="a-top"><h1>Gala Vote · Quản trị</h1>
+    <div><a href="stage.html" target="_blank">Trang sân khấu ↗</a><a href="#" id="logout">Đăng xuất</a></div></div>
+
+  <div class="panel">
+    <h2>Trạng thái</h2>
+    <div class="row-flex"><span class="badge idle" id="badge">…</span>
+      <span class="hint" id="hintState" style="margin:0"></span></div>
+    <div class="kv">
+      <div><small>Số phiếu đã nhận</small><b id="total">0</b></div>
+      <div><small>Số đội</small><b id="nteams">0</b></div>
+      <div><small>Còn lại</small><b id="left">--:--</b></div>
+    </div>
+    <p class="hint">Link của QR hiện tại (dán vào trình duyệt điện thoại để thử):</p>
+    <div class="row-flex"><input class="link" id="url" readonly><button class="btn-ghost" id="copy">Sao chép</button></div>
+  </div>
+
+  <div class="panel">
+    <h2>Điều khiển</h2>
+    <div class="row-flex">
+      <select id="mins"><option>3</option><option>5</option><option>10</option></select><span>phút</span>
+      <button class="btn-primary" id="open">▶ Mở bình chọn</button>
+      <button class="btn-ghost" id="close">⏹ Đóng</button>
+      <button class="btn-ghost danger" id="reset">🗑 Reset (xóa hết phiếu)</button>
+    </div>
+    <p class="hint">Reset xóa toàn bộ phiếu, đưa về trạng thái chờ và <b>đổi mã QR mới</b>. Hãy Reset sau khi test và trước giờ chạy chính thức.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Tên các đội</h2>
+    <textarea id="teams" placeholder="Mỗi dòng một đội"></textarea>
+    <div class="row-flex" style="margin-top:10px"><button class="btn-primary" id="saveTeams">Lưu tên đội</button>
+      <span class="hint" style="margin:0">2–20 đội, mỗi tên tối đa 40 ký tự. Chỉ đổi được khi chưa có phiếu (Reset trước nếu cần).</span></div>
+  </div>
+
+  <div class="panel">
+    <h2>Kết quả</h2>
+    <div id="results"></div>
+    <div id="alerts"></div>
+    <div class="row-flex" style="margin-top:12px"><button class="btn-ghost" id="csv">⬇ Xuất CSV</button></div>
+  </div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/api.js"></script>
+<script src="js/common.js"></script>
+<script>
+(function () {
+  var $ = GALA.$, esc = GALA.esc, pin = null, st = null, teamsFilled = false, busy = false;
+  var NAMES = { idle: 'Chờ mở', open: 'Đang mở', closed: 'Đã đóng' };
+
+  function bind() {
+    $('#logout').addEventListener('click', function (e) { e.preventDefault(); try { sessionStorage.removeItem('gala_pin'); } catch (x) {} location.reload(); });
+    $('#copy').addEventListener('click', async function () {
+      try { await navigator.clipboard.writeText($('#url').value); GALA.toast('Đã sao chép link'); }
+      catch (e) { $('#url').select(); GALA.toast('Hãy nhấn Ctrl+C để sao chép'); }
+    });
+    $('#open').addEventListener('click', function () { act(function () { return API.adminOpen(pin, parseInt($('#mins').value, 10)); }, 'Đã mở bình chọn'); });
+    $('#close').addEventListener('click', function () { if (confirm('Đóng bình chọn ngay bây giờ?')) act(function () { return API.adminClose(pin); }, 'Đã đóng bình chọn'); });
+    $('#reset').addEventListener('click', function () {
+      if (confirm('Xóa TOÀN BỘ phiếu và đổi mã QR mới? Không thể hoàn tác.')) act(function () { return API.adminReset(pin); }, 'Đã reset'); });
+    $('#saveTeams').addEventListener('click', function () {
+      var names = $('#teams').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+      act(function () { return API.adminSetTeams(pin, names); }, 'Đã lưu tên đội').then(function () { teamsFilled = false; });
+    });
+    $('#csv').addEventListener('click', exportCsv);
+  }
+
+  async function act(fn, okMsg) {
+    if (busy) return; busy = true;
+    try { st = await fn(); GALA.toast(okMsg); await refresh(); } catch (e) { GALA.toast(GALA.errText(e)); }
+    busy = false;
+  }
+
+  async function exportCsv() {
+    try {
+      var rows = await API.adminVotes(pin);
+      var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+      var csv = '﻿' + ['Thời gian', 'Đội', 'Thiết bị', 'Vân tay', 'Trình duyệt'].map(q).join(',') + '\n' +
+        rows.map(function (r) { return [r.time, r.team, r.device, r.fp, r.ua].map(q).join(','); }).join('\n');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'gala-vote-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) { GALA.toast(GALA.errText(e)); }
+  }
+
+  function draw(res) {
+    $('#badge').textContent = NAMES[st.status] || st.status;
+    $('#badge').className = 'badge ' + st.status;
+    $('#total').textContent = st.total;
+    $('#nteams').textContent = st.teams.length;
+    $('#url').value = GALA.voteUrl(st.code);
+    $('#hintState').textContent = st.status === 'closed' && st.revealed ? 'Đã công bố ' + st.revealed + '/3 giải trên sân khấu' : '';
+    if (!teamsFilled && document.activeElement !== $('#teams')) {
+      $('#teams').value = st.teams.map(function (t) { return t.name; }).join('\n'); teamsFilled = true;
+    }
+    var max = Math.max.apply(null, [1].concat(res.teams.map(function (t) { return t.votes; })));
+    $('#results').innerHTML = res.teams.map(function (t, i) {
+      var medal = st.status === 'closed' && i < 3 ? ['🥇 ', '🥈 ', '🥉 '][i] : '';
+      return '<div class="bar-row"><div>' + medal + esc(t.name) + '</div><div class="bar"><i style="width:' + (t.votes / max * 100) + '%"></i></div>' +
+        '<div class="v">' + t.votes + '</div></div>';
+    }).join('') || '<p class="hint">Chưa có đội nào.</p>';
+    var al = '';
+    var ties = GALA.ties(res.teams);
+    if (ties.length) al += '<div class="alert">⚠ Có đồng hạng trong nhóm Top 3: ' + ties.map(function (i) {
+      return esc(res.teams[i].name) + ' = ' + esc(res.teams[i + 1].name) + ' (' + res.teams[i].votes + ' phiếu)'; }).join('; ') +
+      '. Ban giám khảo quyết định; trên trang sân khấu có nút ⇄ để hoán đổi thứ hạng trước khi công bố.</div>';
+    if (res.dups && res.dups.length) al += '<div class="alert">ℹ Có ' + res.dups.length + ' nhóm phiếu cùng dấu vân tay trình duyệt (' +
+      res.dups.map(function (d) { return d.n + ' phiếu'; }).join(', ') + '). Chỉ để tham khảo: nhiều điện thoại cùng đời máy có thể trùng. Xuất CSV để xem chi tiết.</div>';
+    $('#alerts').innerHTML = al;
+  }
+
+  async function refresh() {
+    try {
+      st = await API.adminState(pin); GALA.clock.sync(st);
+      var res = await API.adminResults(pin);
+      draw(res);
+    } catch (e) { if ((e.message || '').indexOf('bad_pin') >= 0) { try { sessionStorage.removeItem('gala_pin'); } catch (x) {} location.reload(); } }
+  }
+
+  (async function boot() {
+    GALA.demoBanner();
+    pin = await GALA.gate();
+    $('#app').hidden = false; bind(); await refresh();
+    setInterval(refresh, 3000);
+    setInterval(function () {
+      if (!st) return;
+      var left = st.status === 'open' && st.closes_at ? Date.parse(st.closes_at) - GALA.clock.now() : null;
+      $('#left').textContent = left === null ? '--:--' : GALA.fmtTime(left);
+    }, 500);
+  })();
+})();
+</script>
+</body>
+</html>

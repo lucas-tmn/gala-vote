@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<title>Bình chọn tiết mục</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="vote">
+<header class="v-head"><div class="brand">GALA VOTE</div><div class="evt" id="evt"></div></header>
+<div class="v-main" id="main"></div>
+<div class="v-foot" id="foot" hidden><button class="btn-primary" id="submit" disabled>Gửi bình chọn</button></div>
+
+<script src="js/config.js"></script>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/api.js"></script>
+<script src="js/common.js"></script>
+<script>
+(function () {
+  var $ = GALA.$, esc = GALA.esc;
+  var code = new URLSearchParams(location.search).get('s') || '';
+  var device = GALA.deviceId();
+  var state = null, voted = false, selected = null, busy = false, badCode = false, lastKey = '';
+  var main = $('#main'), foot = $('#foot'), btn = $('#submit');
+  $('#evt').textContent = GALA.eventName;
+  GALA.demoBanner();
+
+  function votedTeam() { try { return localStorage.getItem('gala_voted_team') || ''; } catch (e) { return ''; } }
+
+  function msg(ico, title, lines, extra) {
+    return '<div class="msg"><div class="ico">' + ico + '</div><h1>' + title + '</h1>' +
+      lines.map(function (l) { return '<p>' + l + '</p>'; }).join('') + (extra || '') + '</div>';
+  }
+
+  function viewKey() {
+    if (voted) return 'done';
+    if (!code || badCode) return badCode ? 'badcode' : 'nocode';
+    if (!state) return 'offline';
+    if (state.status === 'idle') return 'idle';
+    if (state.status === 'closed') return 'closed';
+    return 'open:' + state.teams.map(function (t) { return t.id + '=' + t.name; }).join('|');
+  }
+
+  function render() {
+    var key = viewKey();
+    if (key.indexOf('open:') === 0) {
+      if (key !== lastKey) {
+        lastKey = key;
+        if (!state.teams.some(function (t) { return t.id === selected; })) selected = null;
+        main.innerHTML = '<h1>Bình chọn tiết mục yêu thích</h1>' +
+          '<p class="sub">Chọn 1 đội · mỗi người chỉ được bình chọn 1 lần</p>' +
+          '<div class="timer" id="timer"></div><div class="teams">' +
+          state.teams.map(function (t) {
+            return '<button class="team' + (t.id === selected ? ' sel' : '') + '" data-id="' + t.id + '">' +
+              '<span class="radio"></span><span class="tname">' + esc(t.name) + '</span></button>';
+          }).join('') + '</div>';
+        foot.hidden = false;
+      }
+      var left = state.closes_at ? Date.parse(state.closes_at) - GALA.clock.now() : 0;
+      $('#timer').textContent = state.closes_at ? 'Còn ' + GALA.fmtTime(left) : '';
+      btn.disabled = busy || selected === null;
+      return;
+    }
+    if (key === lastKey) return;
+    lastKey = key; foot.hidden = true;
+    if (key === 'done') {
+      var tn = votedTeam();
+      main.innerHTML = msg('<span class="tick">✓</span>', 'Cảm ơn bạn!',
+        ['Phiếu bình chọn của bạn đã được ghi nhận.', 'Kết quả sẽ được công bố trên sân khấu.'],
+        tn ? '<div class="chosen">Bạn đã chọn: ' + esc(tn) + '</div>' : '');
+    } else if (key === 'nocode') {
+      main.innerHTML = msg('📷', 'Hãy quét mã QR', ['Vui lòng quét mã QR trên màn hình sân khấu để bình chọn.']);
+    } else if (key === 'badcode') {
+      main.innerHTML = msg('⚠️', 'Mã QR không còn hiệu lực', ['Vui lòng quét lại mã QR đang hiển thị trên màn hình.']);
+    } else if (key === 'offline') {
+      main.innerHTML = msg('📡', 'Đang kết nối…', ['Nếu quá lâu, hãy kiểm tra Wi-Fi hoặc 4G rồi tải lại trang.']);
+    } else if (key === 'idle') {
+      main.innerHTML = msg('⏳', 'Chờ MC mở bình chọn',
+        ['Trang sẽ <b>tự chuyển</b> khi bình chọn bắt đầu, bạn không cần tải lại.'], '<p class="pulse">Đang chờ…</p>');
+    } else if (key === 'closed') {
+      main.innerHTML = msg('🔒', 'Bình chọn đã đóng', ['Cảm ơn bạn đã quan tâm. Hãy chờ công bố kết quả trên sân khấu.']);
+    }
+  }
+
+  async function refresh() {
+    try { state = await API.getState(); GALA.clock.sync(state); } catch (e) { /* giữ trạng thái cũ */ }
+    render();
+  }
+
+  main.addEventListener('click', function (e) {
+    var b = e.target.closest('.team'); if (!b || busy) return;
+    selected = parseInt(b.getAttribute('data-id'), 10);
+    Array.prototype.forEach.call(main.querySelectorAll('.team'), function (x) { x.classList.toggle('sel', x === b); });
+    btn.disabled = false;
+  });
+
+  btn.addEventListener('click', function () {
+    if (busy || selected === null) return;
+    var t = state.teams.filter(function (x) { return x.id === selected; })[0];
+    var bg = document.createElement('div'); bg.className = 'sheet-bg';
+    bg.innerHTML = '<div class="sheet"><h3>Xác nhận bình chọn</h3><div class="big">' + esc(t.name) + '</div>' +
+      '<p>Phiếu đã gửi <b>không thể thay đổi</b>.</p>' +
+      '<div class="row"><button class="btn-ghost" id="no">Xem lại</button><button class="btn-primary" id="yes">Xác nhận</button></div></div>';
+    document.body.appendChild(bg);
+    bg.addEventListener('click', function (e) { if (e.target === bg || e.target.id === 'no') bg.remove(); });
+    bg.querySelector('#yes').addEventListener('click', function () { bg.remove(); submit(t); });
+  });
+
+  async function submit(t) {
+    if (busy) return; busy = true; btn.disabled = true; btn.textContent = 'Đang gửi…';
+    try {
+      var fp = await GALA.fingerprint();
+      var r = await API.submitVote(device, t.id, code, fp, navigator.userAgent.slice(0, 200));
+      if (r && (r.ok || r.error === 'already_voted')) {
+        voted = true;
+        if (r.ok) { try { localStorage.setItem('gala_voted_team', t.name); } catch (e) {} }
+      } else if (r && r.error === 'bad_code') { badCode = true; }
+      else if (r && (r.error === 'closed' || r.error === 'not_open')) { await refresh(); }
+      else { GALA.toast('Đội không còn hợp lệ, vui lòng chọn lại'); await refresh(); }
+    } catch (e) {
+      GALA.toast('Mạng chập chờn, vui lòng bấm gửi lại');
+    } finally {
+      busy = false; btn.textContent = 'Gửi bình chọn'; render();
+    }
+  }
+
+  async function boot() {
+    render();
+    try { voted = await API.checkVoted(device); } catch (e) { voted = false; }
+    if (!voted) { try { localStorage.removeItem('gala_voted_team'); } catch (e) {} }
+    await refresh();
+    setInterval(function () { if (!voted && !badCode) refresh(); }, 3000);
+    setInterval(function () { if (state && state.status === 'open') render(); }, 500);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && !voted) refresh(); });
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
