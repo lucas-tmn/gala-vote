@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gala Vote · Sân khấu</title>
+<link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="stage">
-<div class="s-head"><div class="brand">GALA VOTE</div><div class="evt" id="evt"></div></div>
+<div class="s-head"><div class="brand">Gala Vote</div><div class="evt" id="evt"></div></div>
 <div class="s-main" id="view"></div>
 <div class="ctl" id="ctl"></div>
 <canvas id="confetti"></canvas>
@@ -64,7 +65,7 @@
       }
     } else if (key === 'podium' && res) {
       var o = order();
-      var slots = [['silver', 'SILVER', o[1], 2], ['gold', 'GOLD', o[0], 3], ['bronze', 'BRONZE', o[2], 1]];
+      var slots = [['silver', 'Silver', o[1], 2], ['gold', 'Gold', o[0], 3], ['bronze', 'Bronze', o[2], 1]];
       var pk = 'podium|' + rv + '|' + o.map(function (t) { return t.id; }).join(',');
       if (pk !== lastView) {
         lastView = pk;

@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b0c">
+<meta name="theme-color" content="#140e0a">
 <title>Bình chọn tiết mục</title>
+<link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="vote">
-<header class="v-head"><div class="brand">GALA VOTE</div><div class="evt" id="evt"></div></header>
+<header class="v-head"><div class="brand">Gala Vote</div><div class="evt" id="evt"></div></header>
 <div class="v-main" id="main"></div>
 <div class="v-foot" id="foot" hidden><button class="btn-primary" id="submit" disabled>Gửi bình chọn</button></div>
 
@@ -49,11 +50,11 @@
         lastKey = key;
         if (!state.teams.some(function (t) { return t.id === selected; })) selected = null;
         main.innerHTML = '<h1>Bình chọn tiết mục yêu thích</h1>' +
-          '<p class="sub">Chọn 1 đội · mỗi người chỉ được bình chọn 1 lần</p>' +
+          '<p class="sub">Chạm vào đội bạn thích nhất. Mỗi người chỉ được bình chọn 1 lần.</p>' +
           '<div class="timer" id="timer"></div><div class="teams">' +
-          state.teams.map(function (t) {
+          state.teams.map(function (t, i) {
             return '<button class="team' + (t.id === selected ? ' sel' : '') + '" data-id="' + t.id + '">' +
-              '<span class="radio"></span><span class="tname">' + esc(t.name) + '</span></button>';
+              '<span class="num">' + (i + 1) + '</span><span class="tname">' + esc(t.name) + '</span><span class="radio"></span></button>';
           }).join('') + '</div>';
         foot.hidden = false;
       }
