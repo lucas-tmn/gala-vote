@@ -37,6 +37,21 @@
   </div>
 
   <div class="panel">
+    <h2>Thử tải (vote giả)</h2>
+    <div class="row-flex">
+      <input type="number" id="simN" value="80" min="1" max="500" style="width:90px" class="link">
+      <span>phiếu</span>
+      <select id="simMode">
+        <option value="random">Ngẫu nhiên đều</option>
+        <option value="skew">Lệch (có đội thắng rõ)</option>
+        <option value="tie">Hòa nhau (thử xử lý đồng hạng)</option>
+      </select>
+      <button class="btn-primary" id="sim">⚡ Chạy vote giả</button>
+    </div>
+    <p class="hint" id="simOut">Cần bấm <b>Mở bình chọn</b> trước. Mỗi phiếu giả đi qua đúng đường gửi phiếu của khách (mỗi phiếu một thiết bị riêng). <b>Nhớ Reset sau khi thử.</b></p>
+  </div>
+
+  <div class="panel">
     <h2>Tên các đội</h2>
     <textarea id="teams" placeholder="Mỗi dòng một đội"></textarea>
     <div class="row-flex" style="margin-top:10px"><button class="btn-primary" id="saveTeams">Lưu tên đội</button>
@@ -74,7 +89,37 @@
       var names = $('#teams').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
       act(function () { return API.adminSetTeams(pin, names); }, 'Đã lưu tên đội').then(function () { teamsFilled = false; });
     });
+    $('#sim').addEventListener('click', simulate);
     $('#csv').addEventListener('click', exportCsv);
+  }
+
+  function rid() { var a = new Uint8Array(16); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+
+  async function simulate() {
+    if (busy) return;
+    if (!st || st.status !== 'open') { GALA.toast('Hãy mở bình chọn trước'); return; }
+    var n = Math.max(1, Math.min(500, parseInt($('#simN').value, 10) || 80)), mode = $('#simMode').value, ts = st.teams, out = $('#simOut');
+    if (!confirm('Gửi ' + n + ' phiếu giả vào dữ liệu hiện tại? Nhớ Reset sau khi thử.')) return;
+    busy = true; $('#sim').disabled = true;
+    var weights = ts.map(function (t, i) { return mode === 'skew' ? (i === 0 ? 5 : i === 1 ? 3 : 1) : 1; });
+    var sum = weights.reduce(function (a, b) { return a + b; }, 0);
+    function pick(k) {
+      if (mode === 'tie') return ts[k % ts.length].id;
+      var r = Math.random() * sum;
+      for (var i = 0; i < ts.length; i++) { r -= weights[i]; if (r < 0) return ts[i].id; }
+      return ts[ts.length - 1].id;
+    }
+    var ok = 0, fail = 0, t0 = performance.now(), done = 0;
+    for (var start = 0; start < n; start += 10) {
+      var batch = [];
+      for (var k = start; k < Math.min(n, start + 10); k++) batch.push((function (k) {
+        return API.submitVote(rid(), pick(k), st.code, rid().slice(0, 12), 'sim').then(function (r) { if (r && r.ok) ok++; else fail++; }, function () { fail++; });
+      })(k));
+      await Promise.all(batch); done += batch.length;
+      out.textContent = 'Đang gửi… ' + done + '/' + n;
+    }
+    out.innerHTML = 'Xong: <b>' + ok + '</b> phiếu thành công, <b>' + fail + '</b> lỗi, trong ' + ((performance.now() - t0) / 1000).toFixed(1) + ' giây. <b>Nhớ Reset sau khi thử.</b>';
+    busy = false; $('#sim').disabled = false; await refresh();
   }
 
   async function act(fn, okMsg) {
