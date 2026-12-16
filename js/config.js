@@ -6,8 +6,8 @@
 //   nằm trong code; quyền truy cập đã bị khóa bằng các hàm trong supabase/schema.sql.
 // =====================================================================
 window.GALA_CONFIG = {
-  SUPABASE_URL: "",        // ví dụ: "https://abcdxyz.supabase.co"
-  SUPABASE_ANON_KEY: "",   // Project Settings -> API -> anon public key
+  SUPABASE_URL: "https://aztxpgtnzbwkgezvjxtv.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_Aap4p2r9bWHJ0kXN-X4Z4Q_dFyJ2vO4",   // khóa publishable (công khai, an toàn để nằm trong code)
 
   // Địa chỉ gốc của web khi chạy thật, ví dụ "https://lucas-tmn.github.io/gala-vote".
   // Để trống = lấy theo địa chỉ trang đang mở. Điền vào nếu bạn mở trang sân khấu
